@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "atlas-aux-regimes"
+version = "0.1.0"
+description = "Where auxiliary objectives help in ATLAS jet flavour tagging"
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+  "h5py>=3.10",
+  "matplotlib>=3.8",
+  "numpy>=1.26",
+  "pyyaml>=6.0",
+  "scikit-learn>=1.4",
+  "torch>=2.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+atlas-aux = "atlas_aux.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/atlas_aux"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+

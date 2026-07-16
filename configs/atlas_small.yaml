@@ -1,0 +1,23 @@
+seed: 42
+data:
+  path: data/mc-flavtag-ttbar-small.h5
+  max_tracks: 40
+  batch_size: 512
+  num_workers: 4
+model:
+  hidden_dim: 128
+  num_heads: 8
+  num_layers: 4
+  dropout: 0.1
+training:
+  epochs: 20
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  origin_weight: 0.5
+  vertex_weight: 0.5
+  max_vertex_pairs: 256
+evaluation:
+  bootstrap_samples: 2000
+  multiplicity_bins: [0, 5, 10, 15, 20, 30, 40, 41]
+  pt_bins_gev: [20, 40, 60, 100, 150, 250, 400, 800]
+
