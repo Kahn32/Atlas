@@ -46,7 +46,6 @@ class AtlasJetDataset(Dataset[dict[str, torch.Tensor]]):
                 raise ValueError("The `jets` and `tracks` datasets must be row-aligned")
             event = np.asarray(jets["eventNumber"])
             label = np.asarray(jets[JET_LABEL])
-            # Event-level hashing prevents jets from the same event leaking across splits.
             bucket = np.mod(event.astype(np.uint64) * np.uint64(11400714819323198485), 100)
             masks = {"train": bucket < 70, "val": (bucket >= 70) & (bucket < 85), "test": bucket >= 85}
             masks[split] &= np.isin(label, list(FLAVOUR_MAP))
@@ -70,7 +69,6 @@ class AtlasJetDataset(Dataset[dict[str, torch.Tensor]]):
             axis=-1,
         )
         features = np.nan_to_num(features, nan=0.0, posinf=10.0, neginf=-10.0)
-        # Stable, invertible-ish compression for long-tailed detector quantities.
         features = np.sign(features) * np.log1p(np.abs(features))
         origin = np.asarray(track[ORIGIN_LABEL][: self.max_tracks], dtype=np.int64)
         vertex = np.asarray(track[VERTEX_LABEL][: self.max_tracks], dtype=np.int64)

@@ -1,102 +1,99 @@
-# Where Do Auxiliary Objectives Help in Jet Flavour Tagging?
+# Auxiliary objectives for jet flavour tagging
 
-This repository tests whether GN2-style physics supervision helps jet flavour classification
-uniformly, or mostly in difficult regimes. It trains the **same compact transformer** in two
-conditions:
+GN2 does more than predict whether a jet is a b-, c-, light-, or tau-jet. During training it also
+learns where each track came from and which tracks share a vertex. This project asks a narrower
+question: **when do those extra training tasks actually improve flavour tagging?**
 
-1. jet flavour loss only;
-2. jet flavour + track-origin + common-vertex pair losses.
+I train the same small transformer twice. The baseline only predicts jet flavour. The second model
+also predicts each track's origin and whether pairs of tracks came from the same vertex. I then
+compare the models in bins of track multiplicity and jet transverse momentum.
 
-The comparison is made on the same held-out jets and reported in bins of track multiplicity and
-jet transverse momentum, with paired bootstrap 95% confidence intervals. It is an ablation study,
-not a GN2 reproduction or an ATLAS performance claim.
+This is a small ablation study inspired by GN2, not a reproduction of the full ATLAS tagger.
 
-## Why this version of the question
+## Data
 
-The original idea proposed JetClass or the Top Tagging Reference Dataset. Neither is suitable for
-the stated experiment: Top Tagging contains only constituent four-vectors, JetClass has no truth
-track-to-vertex assignment, and JetClass explicitly omits pileup. In 2025 ATLAS released
-[JetSet](https://opendata.cern.ch/record/atlas-93940), a simulated `ttbar` sample made for GN2-style
-flavour tagging. It includes the necessary truth targets:
+The project uses the ATLAS [JetSet open dataset](https://opendata.cern.ch/record/atlas-93940). It
+contains simulated top-pair events and includes the track-origin and vertex truth labels needed for
+the auxiliary tasks. The smallest download has about 5.6 million jets and is not stored in this
+repository.
 
-- `ftagTruthOriginLabel`: pileup, fake, prompt, b-hadron, cascade-c, c-hadron, tau, other secondary;
-- `ftagTruthVertexIndex`: common production-vertex assignment, with nearby vertices merged;
-- b/c/light/tau jet labels and reconstructed track/jet features.
+JetClass and the Top Tagging Reference Dataset were considered first, but they do not contain the
+truth vertex labels needed for this experiment.
 
-This makes the experiment much closer to the actual ATLAS question. The small file is still about
-5.6 million jets, so it is not committed here.
+## Setup
 
-## Quick start
-
-Use Python 3.10–3.13 (PyTorch does not yet support the Python 3.14 interpreter bundled on some new
-systems).
+Use Python 3.10–3.13. From the repository directory:
 
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
 pip install -e '.[dev]'
+```
 
-# Test the complete workflow on explicitly non-physical toy data.
+If `python3.13` is unavailable, use `python3.11` or `python3.12`.
+
+## Try the pipeline without downloading JetSet
+
+The synthetic dataset is only a software check. Its numbers are not physics results.
+
+```bash
 atlas-aux make-synthetic data/synthetic.h5
 pytest
+
 atlas-aux train configs/smoke.yaml --output outputs/smoke/baseline.pt
 atlas-aux train configs/smoke.yaml --auxiliary --output outputs/smoke/auxiliary.pt
 atlas-aux compare outputs/smoke/baseline.pt outputs/smoke/auxiliary.pt \
   --output-dir outputs/smoke/comparison
 ```
 
-Set `ATLAS_AUX_DEVICE=cpu` (or `cuda`, `mps`) to override automatic accelerator selection.
+This produces:
 
-Toy results only verify plumbing and must never be quoted as a physics result.
+- `outputs/smoke/comparison/metrics.json`
+- `outputs/smoke/comparison/auxiliary_gain_by_regime.png`
 
-## Running on ATLAS JetSet
+To force a particular device, prefix a command with `ATLAS_AUX_DEVICE=cpu`,
+`ATLAS_AUX_DEVICE=mps`, or `ATLAS_AUX_DEVICE=cuda`.
 
-1. Download `mc-flavtag-ttbar-small.h5` from the
-   [CERN Open Data record](https://opendata.cern.ch/record/atlas-93940) into `data/`.
-2. Confirm the release schema before spending GPU time:
+## Run the ATLAS experiment
 
-   ```bash
-   atlas-aux inspect data/mc-flavtag-ttbar-small.h5
-   ```
+Download `mc-flavtag-ttbar-small.h5` from the
+[CERN Open Data page](https://opendata.cern.ch/record/atlas-93940) and save it in `data/`. Check its
+layout before training:
 
-3. Run the matched ablation:
+```bash
+atlas-aux inspect data/mc-flavtag-ttbar-small.h5
+```
 
-   ```bash
-   atlas-aux train configs/atlas_small.yaml --output outputs/atlas/baseline.pt
-   atlas-aux train configs/atlas_small.yaml --auxiliary --output outputs/atlas/auxiliary.pt
-   atlas-aux compare outputs/atlas/baseline.pt outputs/atlas/auxiliary.pt \
-     --output-dir outputs/atlas/comparison
-   ```
+Then run the two training conditions and compare them:
 
-The final artifacts are `metrics.json` and `auxiliary_gain_by_regime.png`.
+```bash
+atlas-aux train configs/atlas_small.yaml --output outputs/atlas/baseline.pt
+atlas-aux train configs/atlas_small.yaml --auxiliary --output outputs/atlas/auxiliary.pt
+atlas-aux compare outputs/atlas/baseline.pt outputs/atlas/auxiliary.pt \
+  --output-dir outputs/atlas/comparison
+```
 
-## Experimental contract
+Both runs use the same model architecture, seed, data split, optimizer, and number of epochs. The
+only difference is whether the auxiliary losses are enabled. The comparison reports the change in
+macro one-vs-rest ROC AUC with paired bootstrap confidence intervals.
 
-- Same architecture, initialization seed, event-level split, optimizer, and number of epochs.
-- The only intervention is whether auxiliary losses contribute gradients.
-- Primary metric: macro one-vs-rest ROC AUC delta in each bin. Accuracy is avoided because class
-  imbalance makes it weak for flavour tagging.
-- Uncertainty: paired jet-level bootstrap. A publishable follow-up should bootstrap by event, run
-  at least 5 training seeds, and report b- and c-tag rejection at fixed signal efficiencies.
-- Bins are fixed before examining results. Bins with fewer than 100 jets are suppressed.
+## Limits
 
-## Important caveats and next upgrades
+- JetSet contains simulated ATLAS events, not collision data.
+- The model is much smaller and simpler than GN2.
+- One training seed is useful for debugging, but a serious result needs several seeds.
+- Track multiplicity and jet momentum are correlated with jet flavour, so per-flavour checks and
+  reweighting should be done before making a strong claim.
+- The top-pair sample does not fully answer the boosted or overlapping-jet question.
+- Pileup should not be used as an analysis axis until a suitable event-level pileup variable is
+  confirmed in the released file.
 
-- JetSet is ATLAS full-simulation Monte Carlo, not collision data. Truth labels exist only in MC.
-- This network is deliberately much smaller and its preprocessing simpler than GN2/Salt.
-- The released `ttbar` subset mainly covers ordinary resolved jets. It cannot by itself answer the
-  boosted/overlapping topology question; that needs the public high-pT `Z'` component or another
-  appropriately labelled sample.
-- Track multiplicity and pT are correlated with flavour. Before interpreting a bin delta causally,
-  repeat the analysis with flavour-stratified bins or reweight each flavour to common kinematics.
-- Pileup should only become a study axis after verifying a defensible event-level pileup measure in
-  the release. A track's truth origin is a training target, not a safe proxy for event pileup.
-- The most informative next ablation is `origin only` vs `vertex only` vs `both`, across 5 seeds.
+The planned follow-up experiments are in [docs/research_plan.md](docs/research_plan.md).
 
 ## References
 
-- ATLAS Collaboration, “Transforming jet flavour tagging at ATLAS,” *Nature Communications* 17
-  (2026) 541, [arXiv:2505.19689](https://arxiv.org/abs/2505.19689).
-- ATLAS Collaboration, “ATLAS ttbar simulation for ML-based jet flavour tagging (JetSet),”
-  [DOI:10.7483/OPENDATA.ATLAS.QG8W.TO8P](https://opendata.cern.ch/record/atlas-93940).
+- ATLAS Collaboration, [Transforming jet flavour tagging at ATLAS](https://arxiv.org/abs/2505.19689),
+  *Nature Communications* 17 (2026) 541.
+- ATLAS Collaboration, [JetSet open dataset](https://opendata.cern.ch/record/atlas-93940),
+  DOI: 10.7483/OPENDATA.ATLAS.QG8W.TO8P.
 - [ATLAS open-dataset variable definitions](https://training-dataset-dumper.docs.cern.ch/vars_open/).

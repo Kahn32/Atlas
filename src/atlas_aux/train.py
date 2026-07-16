@@ -43,7 +43,6 @@ def sample_pairs(vertex: torch.Tensor, mask: torch.Tensor, max_pairs: int) -> tu
     batch_idx = torch.arange(batch, device=vertex.device)[:, None]
     a, b = pairs[..., 0], pairs[..., 1]
     pair_mask = mask[batch_idx, a] & mask[batch_idx, b]
-    # Vertex 0 (primary vertex) is a genuine common vertex; padded tracks are masked.
     target = (vertex[batch_idx, a] == vertex[batch_idx, b]).float()
     return pairs, target, pair_mask
 

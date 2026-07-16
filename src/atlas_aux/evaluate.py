@@ -13,7 +13,6 @@ from .data import AtlasJetDataset
 from .train import build_model, device_for_training, seed_everything
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
 
 
 @torch.inference_mode()
@@ -60,6 +59,8 @@ def _bootstrap_delta(label: np.ndarray, base: np.ndarray, aux: np.ndarray, sampl
 
 
 def compare(base_path: str | Path, aux_path: str | Path, output_dir: str | Path) -> Path:
+    import matplotlib.pyplot as plt
+
     base, aux = predict(base_path), predict(aux_path)
     if not np.array_equal(base["index"], aux["index"]):
         raise ValueError("Checkpoints do not evaluate the exact same held-out jets")
